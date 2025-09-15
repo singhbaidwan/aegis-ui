@@ -13,12 +13,28 @@ import {
 } from "recharts";
 
 interface InsightsData {
-  topMerchants: { merchant: string; spend: number }[];
-  categories: { category: string; spend: number }[];
-  monthlyTrend: { month: string; spend: number }[];
+  topMerchants: { merchant: string; total: number }[];
+  categories: { category: string; mcc: string; total: number }[];
+  monthlyTrend: { month: string; total: number }[];
 }
 
 export default function InsightsCard({ data }: { data: InsightsData }) {
+  // Map API response into chart-friendly shape
+  const merchants = data.topMerchants.map((m) => ({
+    merchant: m.merchant,
+    spend: m.total,
+  }));
+
+  const categories = data.categories.map((c) => ({
+    category: c.category,
+    spend: c.total,
+  }));
+
+  const monthly = data.monthlyTrend.map((t) => ({
+    month: t.month,
+    spend: t.total,
+  }));
+
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold">Insights & Reports</h2>
@@ -27,7 +43,7 @@ export default function InsightsCard({ data }: { data: InsightsData }) {
       <div>
         <h3 className="text-sm font-medium mb-2">Top Merchants</h3>
         <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={data.topMerchants}>
+          <BarChart data={merchants}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="merchant" />
             <YAxis />
@@ -41,7 +57,7 @@ export default function InsightsCard({ data }: { data: InsightsData }) {
       <div>
         <h3 className="text-sm font-medium mb-2">Categories</h3>
         <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={data.categories}>
+          <BarChart data={categories}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="category" />
             <YAxis />
@@ -55,7 +71,7 @@ export default function InsightsCard({ data }: { data: InsightsData }) {
       <div>
         <h3 className="text-sm font-medium mb-2">Monthly Trend</h3>
         <ResponsiveContainer width="100%" height={200}>
-          <LineChart data={data.monthlyTrend}>
+          <LineChart data={monthly}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="month" />
             <YAxis />
