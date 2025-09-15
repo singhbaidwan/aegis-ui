@@ -2,102 +2,102 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  
-  DrawerTitle,
-} from "@/components/ui/drawer";
 
-interface Alert {
-  id: string;
+type TriageEvent = {
+  event: string;
+  data: any;
+  id?: string;
+};
+
+export default function TriageDrawer({
+  customerId,
+  suspectTxnId,
+}: {
   customerId: string;
-  txnId: string;
-  riskScore: string;
-  reasons: string[];
-  status: string;
-}
+  suspectTxnId: string;
+}) {
+  const [logs, setLogs] = useState<TriageEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(true);
 
-export function TriageDrawer({ alert }: { alert: Alert }) {
-  const [open, setOpen] = useState(false);
-  const [trace, setTrace] = useState<any[]>([]);
-  const [decision, setDecision] = useState<string | null>(null);
+  const startTriage = async () => {
+    setLogs([]);
+    setLoading(true);
 
-  const handleStart = () => {
-    const url = `http://localhost:8080/api/triage`;
-    const evtSource = new EventSource(url + `?customerId=${alert.customerId}&suspectTxnId=${alert.txnId}`);
+    const res = await fetch("http://localhost:8080/api/triage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId, suspectTxnId }),
+    });
 
-    evtSource.onmessage = (e) => {
-      const data = JSON.parse(e.data);
-      setTrace((prev) => [...prev, data]);
+    if (!res.body) return;
 
-      if (data.event === "decision_finalized") {
-        setDecision(data.decision);
-        evtSource.close();
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // Split into SSE messages
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+
+      for (const part of parts) {
+        const lines = part.split("\n");
+        let event = "message";
+        let data: any = null;
+        let id: string | undefined;
+
+        for (const line of lines) {
+          if (line.startsWith("event:")) {
+            event = line.replace("event:", "").trim();
+          } else if (line.startsWith("data:")) {
+            try {
+              data = JSON.parse(line.replace("data:", "").trim());
+            } catch {
+              data = line.replace("data:", "").trim();
+            }
+          } else if (line.startsWith("id:")) {
+            id = line.replace("id:", "").trim();
+          }
+        }
+
+        if (data) {
+          setLogs((prev) => [...prev, { event, data, id }]);
+        }
       }
-    };
+    }
 
-    evtSource.onerror = () => {
-      evtSource.close();
-    };
+    setLoading(false);
   };
 
-  const handleFreeze = async () => {
-    await fetch("http://localhost:8080/api/action/freeze-card", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cardId: alert.txnId }), // adjust mapping txn → card
-    });
-  };
-
-  const handleDispute = async () => {
-    await fetch("http://localhost:8080/api/action/open-dispute", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        txnId: alert.txnId,
-        reasonCode: "10.4",
-        confirm: true,
-      }),
-    });
-  };
+  if (!open) return null;
 
   return (
-    <>
-      <Button onClick={() => setOpen(true)}>Open Triage</Button>
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent className="p-4 space-y-4">
-          <DrawerHeader>
-            <DrawerTitle>Triage — {alert.txnId}</DrawerTitle>
-            <p className="text-sm text-gray-500">Customer: {alert.customerId}</p>
-          </DrawerHeader>
+    <div className="fixed right-0 top-0 h-full w-96 bg-white shadow-lg p-4 overflow-y-auto">
+      <div className="flex justify-between items-center mb-4">
+        <h2 className="font-semibold">Fraud Triage (Txn {suspectTxnId})</h2>
+        <Button variant="ghost" onClick={() => setOpen(false)}>
+          Close
+        </Button>
+      </div>
 
-          <div className="space-y-2 max-h-64 overflow-y-auto border rounded p-2 bg-gray-50">
-            {trace.map((step, idx) => (
-              <div key={idx} className="text-sm font-mono">
-                <span className="text-gray-500">{step.event}</span> → {step.status}
-              </div>
-            ))}
+      <Button onClick={startTriage} disabled={loading} className="mb-4 w-full">
+        {loading ? "Running..." : "Start Triage"}
+      </Button>
+
+      <div className="space-y-2 text-sm font-mono bg-gray-50 p-2 rounded max-h-[400px] overflow-y-auto">
+        {logs.map((log, idx) => (
+          <div key={idx} className="border-b pb-2">
+            <p className="text-xs text-gray-500">event: {log.event}</p>
+            <pre>{JSON.stringify(log.data, null, 2)}</pre>
           </div>
-
-          {decision && (
-            <div className="p-2 border rounded bg-green-50">
-              <strong>Decision:</strong> {decision}
-            </div>
-          )}
-
-          <div className="flex gap-2">
-            <Button onClick={handleStart}>Start Orchestration</Button>
-            <Button variant="destructive" onClick={handleFreeze}>
-              Freeze Card
-            </Button>
-            <Button variant="secondary" onClick={handleDispute}>
-              Open Dispute
-            </Button>
-          </div>
-        </DrawerContent>
-      </Drawer>
-    </>
+        ))}
+      </div>
+    </div>
   );
 }
