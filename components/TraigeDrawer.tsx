@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 type TriageEvent = {
   event: string;
@@ -19,6 +20,7 @@ export default function TriageDrawer({
   const [logs, setLogs] = useState<TriageEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(true);
+  
 
   const startTriage = async () => {
     setLogs([]);
@@ -92,11 +94,63 @@ export default function TriageDrawer({
 
       <div className="space-y-2 text-sm font-mono bg-gray-50 p-2 rounded max-h-[400px] overflow-y-auto">
         {logs.map((log, idx) => (
-          <div key={idx} className="border-b pb-2">
-            <p className="text-xs text-gray-500">event: {log.event}</p>
-            <pre>{JSON.stringify(log.data, null, 2)}</pre>
-          </div>
-        ))}
+              <div key={idx} className="border-b pb-2">
+                {log.event === "plan_built" && (
+                  <div>
+                    <h3 className="font-semibold">Plan Built</h3>
+                    <ul className="list-disc ml-6">
+                      {log.data.plan.map((step: string, i: number) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {log.event === "tool_update" && (
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">{log.data.name}</span>
+                    <Badge
+                      variant={
+                        log.data.status === "ok" ? "default" : "destructive"
+                      }
+                    >
+                      {log.data.status}
+                    </Badge>
+                    <span className="text-sm text-gray-500">
+                      {log.data.durationMs}ms
+                    </span>
+                  </div>
+                )}
+
+                {log.event === "decision_finalized" && (
+                  <div className="bg-gray-50 p-3 rounded-md">
+                    <h3 className="font-semibold mb-1">Decision Finalized</h3>
+                    <p>
+                      Risk:{" "}
+                      <Badge
+                        variant={
+                          log.data.decision.risk === "high"
+                            ? "destructive"
+                            : log.data.decision.risk === "medium"
+                            ? "secondary"
+                            : "default"
+                        }
+                      >
+                        {log.data.decision.risk}
+                      </Badge>
+                    </p>
+                    <p>Score: {log.data.decision.score}</p>
+                    <p>Reasons: {log.data.decision.reasons.join(", ")}</p>
+                    <p>
+                      Action:{" "}
+                      <Badge variant="outline">
+                        {log.data.decision.recommendedAction}
+                      </Badge>
+                    </p>
+                  </div>
+                )}
+              </div>
+            ))}
       </div>
     </div>
   );
